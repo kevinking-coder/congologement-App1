@@ -25,7 +25,6 @@ import {
   Modal,
   Platform,
   ScrollView,
-  Share,
   StyleSheet,
   Switch,
   Text,
@@ -37,6 +36,7 @@ import {
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { ClipPath, Defs, Path } from 'react-native-svg';
 import { supabase, supabaseAnonKey, supabaseUrl } from './src/lib/supabase';
+import { shareListing } from './src/lib/share';
 
 type Currency = 'USD' | 'CDF';
 type ListingCategory = 'buy' | 'rent' | 'hotel';
@@ -1893,8 +1893,12 @@ function ListingDetailScreen({ route, navigation }: any) {
     setTimeout(() => setCopied(false), 1500);
   };
 
-  const shareListing = async () => {
-    await Share.share({ message: `${listing.titre} - ${listing.commune} - ${listing.prix_usd ?? 0} USD` });
+  const handleShare = async () => {
+    try {
+      await shareListing(listing, formatPrice);
+    } catch (error: unknown) {
+      Alert.alert('Partager', error instanceof Error ? error.message : 'Impossible de partager cette annonce.');
+    }
   };
 
   const reportListing = async () => {
@@ -2013,7 +2017,7 @@ function ListingDetailScreen({ route, navigation }: any) {
           )}
 
           <View style={styles.actionRow}>
-            <TouchableOpacity style={styles.secondaryButton} onPress={shareListing}>
+            <TouchableOpacity style={styles.secondaryButton} onPress={handleShare}>
               <Text style={styles.secondaryButtonText}>Partager</Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.secondaryButton} onPress={() => setReportVisible(true)}>
