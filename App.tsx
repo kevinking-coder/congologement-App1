@@ -33,7 +33,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { ClipPath, Defs, Path } from 'react-native-svg';
 import { supabase, supabaseAnonKey, supabaseUrl } from './src/lib/supabase';
 import { shareListing } from './src/lib/share';
@@ -697,7 +697,7 @@ function HomeScreen({ navigation }: any) {
   }, []);
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <ScrollView contentContainerStyle={styles.screenPad}>
         <BrandHeader />
         <View style={styles.searchBar}>
@@ -865,7 +865,7 @@ function ExplorerScreen({ navigation, route }: any) {
   );
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <ScrollView contentContainerStyle={styles.screenPad}>
         <BrandHeader />
 
@@ -1454,7 +1454,7 @@ function PublishScreen({ navigation }: any) {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <ScrollView contentContainerStyle={styles.screenPad}>
         <BrandHeader />
         <Text style={styles.sectionTitle}>Publier une annonce</Text>
@@ -1773,7 +1773,7 @@ function MyListingsScreen({ navigation }: any) {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <ScrollView contentContainerStyle={styles.screenPad}>
         <BrandHeader />
         <Text style={styles.sectionTitle}>Mes annonces</Text>
@@ -1806,7 +1806,7 @@ function AccountScreen({ navigation }: any) {
   const { currency, setCurrency, formatPrice, user, theme, setTheme } = useAppContext();
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <ScrollView contentContainerStyle={styles.screenPad}>
         <BrandHeader />
         <View style={styles.accountCard}>
@@ -1883,6 +1883,7 @@ function AccountScreen({ navigation }: any) {
 function ListingDetailScreen({ route, navigation }: any) {
   const listing: Listing = route.params.listing;
   const { favorites, toggleFavorite, formatPrice, user } = useAppContext();
+  const insets = useSafeAreaInsets();
   const [reportVisible, setReportVisible] = useState(false);
   const [reportReason, setReportReason] = useState<ReportReason>('Informations incorrectes');
   const [reportDetails, setReportDetails] = useState('');
@@ -2093,7 +2094,7 @@ function ListingDetailScreen({ route, navigation }: any) {
 
       <Modal visible={reportVisible} transparent animationType="slide">
         <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
+          <View style={[styles.modalCard, { paddingBottom: 18 + insets.bottom }]}>
             <Text style={styles.sectionTitle}>Signaler cette annonce</Text>
             <TextInput value={reportReason} onChangeText={(value) => setReportReason(value as ReportReason)} style={styles.input} />
             <TextInput style={[styles.input, styles.textArea]} multiline value={reportDetails} onChangeText={setReportDetails} placeholder="Détails" />
@@ -2424,6 +2425,8 @@ function EditListingScreen({ route, navigation }: any) {
 
 function MainTabs() {
   const { theme } = useAppContext();
+  // Edge-to-edge: grow the tab bar by the system navigation bar height so icons are never covered.
+  const insets = useSafeAreaInsets();
   return (
     <Tabs.Navigator
       screenOptions={({ route }) => ({
@@ -2439,7 +2442,7 @@ function MainTabs() {
         headerShown: false,
         tabBarActiveTintColor: gold,
         tabBarInactiveTintColor: theme === 'dark' ? '#CBD5E1' : '#B9C4D8',
-        tabBarStyle: { backgroundColor: theme === 'dark' ? '#0B1220' : darkAccent, borderTopWidth: 0, height: 72, paddingTop: 8 },
+        tabBarStyle: { backgroundColor: theme === 'dark' ? '#0B1220' : darkAccent, borderTopWidth: 0, height: 72 + insets.bottom, paddingTop: 8, paddingBottom: insets.bottom },
       })}
     >
       <Tabs.Screen name="Accueil" component={HomeScreen} />

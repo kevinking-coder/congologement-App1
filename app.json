@@ -3,9 +3,9 @@
     "name": "Congo Logement",
     "slug": "congo-app",
     "owner": "brak.iddy",
-    "version": "1.0.19",
+    "version": "1.0.20",
     "icon": "./assets/icon.png",
-    "orientation": "portrait",
+    "orientation": "default",
     "userInterfaceStyle": "light",
     "scheme": "congologement",
     "assetBundlePatterns": [
@@ -19,6 +19,16 @@
           "cameraPermission": false,
           "microphonePermission": false
         }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "enableMinifyInReleaseBuilds": true,
+            "enableShrinkResourcesInReleaseBuilds": true,
+            "extraProguardRules": "-keep class expo.modules.imagepicker.** { *; }\n-keep class expo.modules.filesystem.** { *; }\n-keepclassmembers class * implements java.io.Serializable {\n  static final long serialVersionUID;\n  private static final java.io.ObjectStreamField[] serialPersistentFields;\n  private void writeObject(java.io.ObjectOutputStream);\n  private void readObject(java.io.ObjectInputStream);\n  java.lang.Object writeReplace();\n  java.lang.Object readResolve();\n}"
+          }
+        }
       ]
     ],
     "ios": {
@@ -27,7 +37,7 @@
     },
     "android": {
       "package": "com.congologement.app",
-      "versionCode": 19,
+      "versionCode": 20,
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon.png",
         "backgroundColor": "#007FFF"
