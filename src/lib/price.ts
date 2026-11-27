@@ -1,9 +1,3 @@
-/**
- * Single source of truth for prices. Prices are always stored in USD
- * (prix_usd / price_per_night_usd); conversion to CDF happens only for display
- * and for reading user-typed filter values. Nothing here writes to the database.
- */
-
 export type Currency = 'USD' | 'CDF';
 
 export const USD_TO_CDF_RATE = 2800;
