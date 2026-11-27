@@ -37,8 +37,18 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { ClipPath, Defs, Path } from 'react-native-svg';
 import { supabase, supabaseAnonKey, supabaseUrl } from './src/lib/supabase';
 import { shareListing } from './src/lib/share';
+import {
+  CURRENCY_STORAGE_KEY,
+  currencyLabel,
+  formatNumber,
+  formatPrice as formatPriceIn,
+  getListingPriceUsd,
+  isCurrency,
+  parseAmount,
+  typedAmountToUsd,
+  type Currency,
+} from './src/lib/price';
 
-type Currency = 'USD' | 'CDF';
 type ListingCategory = 'buy' | 'rent' | 'hotel';
 type ListingRecordCategory = ListingCategory | 'land';
 type PropertyType =
@@ -418,7 +428,7 @@ const AppContext = createContext<{
   setCurrency: (c: Currency) => void;
   theme: Theme;
   setTheme: (theme: Theme) => void;
-  formatPrice: (value: number) => string;
+  formatPrice: (usdValue: number | null | undefined) => string;
   favorites: string[];
   toggleFavorite: (listingId: string) => void;
   user: { id: string; email?: string; user_metadata?: { full_name?: string; phone?: string } } | null;
@@ -446,6 +456,7 @@ function TextInput(props: TextInputProps) {
 
 function AppProvider({ children }: { children: React.ReactNode }) {
   const [currency, setCurrency] = useState<Currency>('USD');
+  const [currencyLoaded, setCurrencyLoaded] = useState(false);
   const [theme, setTheme] = useState<Theme>('light');
   const [themeLoaded, setThemeLoaded] = useState(false);
   activeTheme = theme;
@@ -493,13 +504,26 @@ function AppProvider({ children }: { children: React.ReactNode }) {
     });
   }, [theme, themeLoaded]);
 
-  const formatPrice = (value: number) => {
-    const usdValue = Number(value ?? 0);
-    if (currency === 'USD') {
-      return `${usdValue.toLocaleString('fr-FR', { maximumFractionDigits: 0 })} $`;
-    }
-    return `${Math.round(usdValue * 2800).toLocaleString('fr-FR', { maximumFractionDigits: 0 })} CDF`;
-  };
+  useEffect(() => {
+    let active = true;
+    AsyncStorage.getItem(CURRENCY_STORAGE_KEY).then((savedCurrency) => {
+      if (active && isCurrency(savedCurrency)) setCurrency(savedCurrency);
+    }).catch(() => {
+      // Keep USD if the saved choice cannot be read.
+    }).finally(() => {
+      if (active) setCurrencyLoaded(true);
+    });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!currencyLoaded) return;
+    AsyncStorage.setItem(CURRENCY_STORAGE_KEY, currency).catch((error: unknown) => {
+      Alert.alert('Devise', error instanceof Error ? error.message : 'Impossible d’enregistrer la devise choisie.');
+    });
+  }, [currency, currencyLoaded]);
+
+  const formatPrice = (usdValue: number | null | undefined) => formatPriceIn(usdValue, currency);
 
   const toggleFavorite = (listingId: string) => {
     setFavorites((current) =>
@@ -594,7 +618,7 @@ function ListingCard({ item, navigation }: { item: Listing; navigation: any }) {
       <View style={styles.cardBody}>
         <View style={styles.cardHeaderRow}>
           <Text style={styles.cardTitle} numberOfLines={2}>{item.titre}</Text>
-          <Text style={styles.priceText}>{formatPrice(item.prix_usd ?? item.price_per_night_usd ?? 0)}</Text>
+          <Text style={styles.priceText}>{formatPrice(getListingPriceUsd(item))}</Text>
         </View>
         <Text style={styles.metaText}>{item.commune} • {item.province}</Text>
         <Text style={styles.metaText} numberOfLines={2}>{item.description}</Text>
@@ -724,7 +748,7 @@ function HomeScreen({ navigation }: any) {
               <ListingThumbnail item={item} variant="horizontal" />
               <View style={styles.horizontalBody}>
                 <Text style={styles.horizontalTitle} numberOfLines={1}>{item.titre}</Text>
-                <Text style={styles.horizontalPrice}>{formatPrice(item.prix_usd)}</Text>
+                <Text style={styles.horizontalPrice}>{formatPrice(getListingPriceUsd(item))}</Text>
                 <View style={[styles.badge, { backgroundColor: getVerificationBadge(item).color }]}>
                   <Text style={styles.badgeText}>{getVerificationBadge(item).label}</Text>
                 </View>
@@ -742,7 +766,7 @@ function HomeScreen({ navigation }: any) {
 }
 
 function ExplorerScreen({ navigation, route }: any) {
-  const { formatPrice } = useAppContext();
+  const { formatPrice, currency } = useAppContext();
   const [listings, setListings] = useState<Listing[]>([]);
   const [loading, setLoading] = useState(true);
   const [segment, setSegment] = useState<ListingCategory>(route.params?.category === 'rent' || route.params?.category === 'hotel' ? route.params.category : 'buy');
@@ -793,6 +817,10 @@ function ExplorerScreen({ navigation, route }: any) {
     };
   }, []);
 
+  // Filter values are typed in the selected currency; compare them in USD.
+  const minimumPriceUsd = typedAmountToUsd(minimumPrice, currency);
+  const maximumPriceUsd = typedAmountToUsd(maximumPrice, currency);
+
   const filtered = listings.filter((listing) => {
     const categoryMatch = segment === 'buy'
       ? listing.category === 'buy' || listing.category === 'land'
@@ -800,9 +828,9 @@ function ExplorerScreen({ navigation, route }: any) {
     const provinceMatch = !province || listing.province?.toLocaleLowerCase('fr') === province.toLocaleLowerCase('fr');
     const communeMatch = !commune || listing.commune?.toLocaleLowerCase('fr') === commune.toLocaleLowerCase('fr');
     const propertyTypeMatch = !propertyType || listing.property_type === propertyType;
-    const price = Number(listing.prix_usd ?? listing.price_per_night_usd ?? 0);
-    const minimumPriceMatch = !minimumPrice || price >= Number(minimumPrice);
-    const maximumPriceMatch = !maximumPrice || price <= Number(maximumPrice);
+    const price = getListingPriceUsd(listing);
+    const minimumPriceMatch = minimumPriceUsd === null || price >= minimumPriceUsd;
+    const maximumPriceMatch = maximumPriceUsd === null || price <= maximumPriceUsd;
     const hasRooms = ['Maison', 'Appartement', 'Studio'].includes(listing.property_type);
     const roomFiltersApply = segment !== 'hotel' && (!propertyType || ['Maison', 'Appartement', 'Studio'].includes(propertyType));
     const bedroomsMatch = !roomFiltersApply || !minimumBedrooms || (hasRooms && Number(listing.bedrooms ?? -1) >= Number(minimumBedrooms));
@@ -832,7 +860,7 @@ function ExplorerScreen({ navigation, route }: any) {
 
   const sorted = [...filtered].sort((a, b) =>
     sortBy === 'price'
-      ? (a.prix_usd ?? a.price_per_night_usd ?? 0) - (b.prix_usd ?? b.price_per_night_usd ?? 0)
+      ? getListingPriceUsd(a) - getListingPriceUsd(b)
       : new Date(b.created_at ?? 0).getTime() - new Date(a.created_at ?? 0).getTime(),
   );
 
@@ -901,15 +929,15 @@ function ExplorerScreen({ navigation, route }: any) {
               </ScrollView>
             </>
           )}
-          <Text style={styles.filterLabel}>{segment === 'hotel' ? 'Prix par nuit (USD)' : 'Prix (USD)'}</Text>
+          <Text style={styles.filterLabel}>{segment === 'hotel' ? `Prix par nuit (${currencyLabel(currency)})` : `Prix (${currencyLabel(currency)})`}</Text>
           <View style={styles.priceRangeRow}>
             <View style={styles.filterInputColumn}>
               <Text style={styles.filterHint}>Prix minimum</Text>
-              <TextInput value={minimumPrice} onChangeText={setMinimumPrice} style={[styles.input, styles.priceRangeInput]} placeholder="Minimum" keyboardType="numeric" />
+              <TextInput value={minimumPrice} onChangeText={setMinimumPrice} style={[styles.input, styles.priceRangeInput]} placeholder={currency === 'CDF' ? 'Minimum en FC' : 'Minimum en USD'} keyboardType="numeric" />
             </View>
             <View style={styles.filterInputColumn}>
               <Text style={styles.filterHint}>Prix maximum</Text>
-              <TextInput value={maximumPrice} onChangeText={setMaximumPrice} style={[styles.input, styles.priceRangeInput]} placeholder="Maximum" keyboardType="numeric" />
+              <TextInput value={maximumPrice} onChangeText={setMaximumPrice} style={[styles.input, styles.priceRangeInput]} placeholder={currency === 'CDF' ? 'Maximum en FC' : 'Maximum en USD'} keyboardType="numeric" />
             </View>
           </View>
 
@@ -1165,8 +1193,7 @@ function PublishScreen({ navigation }: any) {
       return;
     }
 
-    const enteredPrice = Number(prix);
-    const price = priceCurrency === 'CDF' ? enteredPrice / 2800 : enteredPrice;
+    const price = typedAmountToUsd(prix, priceCurrency) ?? Number.NaN;
     if (!titre.trim() || !Number.isFinite(price) || price <= 0 || !province || !commune || !contactPhone || !contactName.trim()) {
       Alert.alert('Champs requis', 'Veuillez remplir les informations obligatoires.');
       return;
@@ -1483,9 +1510,9 @@ function PublishScreen({ navigation }: any) {
             ))}
           </View>
         </View>
-        {prix.trim() && Number.isFinite(Number(prix)) && Number(prix) > 0 && (
+        {(parseAmount(prix) ?? 0) > 0 && (
           <Text style={styles.priceEntryPreview}>
-            Prix saisi : {Number(prix).toLocaleString('fr-FR')} {priceCurrency} · Enregistré : {(priceCurrency === 'CDF' ? Number(prix) / 2800 : Number(prix)).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} USD
+            Prix saisi : {formatNumber(parseAmount(prix) ?? 0, 2)} {currencyLabel(priceCurrency)} · Enregistré : {formatNumber(typedAmountToUsd(prix, priceCurrency) ?? 0, 2)} USD
           </Text>
         )}
 
@@ -1962,7 +1989,7 @@ function ListingDetailScreen({ route, navigation }: any) {
             </TouchableOpacity>
           </View>
 
-          <Text style={styles.detailPrice}>{formatPrice(listing.prix_usd ?? listing.price_per_night_usd ?? 0)}</Text>
+          <Text style={styles.detailPrice}>{formatPrice(getListingPriceUsd(listing))}</Text>
           <View style={[styles.badge, { backgroundColor: getVerificationBadge(listing).color }]}>
             <Text style={styles.badgeText}>{getVerificationBadge(listing).label}</Text>
           </View>
@@ -2055,7 +2082,7 @@ function ListingDetailScreen({ route, navigation }: any) {
                   <TouchableOpacity style={styles.horizontalCardSmall} onPress={() => navigation.push('ListingDetail', { listing: item })}>
                     <ListingThumbnail item={item} variant="small" />
                     <Text style={styles.horizontalTitle}>{item.titre}</Text>
-                    <Text style={styles.horizontalPrice}>{formatPrice(item.prix_usd ?? item.price_per_night_usd ?? 0)}</Text>
+                    <Text style={styles.horizontalPrice}>{formatPrice(getListingPriceUsd(item))}</Text>
                   </TouchableOpacity>
                 )}
               />
